@@ -1,7 +1,6 @@
 
 import dotenv from 'dotenv';
 import app from './app.js';
-import './config/database.js';
 
 dotenv.config();
 

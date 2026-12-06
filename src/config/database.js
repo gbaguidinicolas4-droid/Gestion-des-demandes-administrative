@@ -1,87 +1,80 @@
-import Database from 'better-sqlite3';
-import dotenv from 'dotenv';
-import fs from 'node:fs';
-import path from 'node:path';
 
-// Charger les variables d'environnement
+import dotenv from 'dotenv';
+import pg from 'pg';
+
 dotenv.config();
 
-// Définir le chemin de la base de données
-const databasePath = path.resolve(
-  process.cwd(),
-  process.env.DATABASE_PATH || './data/database.sqlite'
-);
+const { Pool } = pg;
 
-// Créer le dossier data s'il n'existe pas
-fs.mkdirSync(path.dirname(databasePath), { recursive: true });
-
-// Connexion à SQLite
-const db = new Database(databasePath);
-
-// Activer les clés étrangères
-db.pragma('foreign_keys = ON');
+// Connexion à PostgreSQL sur Neon
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: {
+    rejectUnauthorized: false
+  },
+  max: 5,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000
+});
 
 // Création de la table des demandes
-db.exec(`
-  CREATE TABLE IF NOT EXISTS demandes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+export async function initDatabase() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS demandes (
+      id SERIAL PRIMARY KEY,
 
-    npi TEXT NOT NULL
-      CHECK (
-        length(npi) = 10
-        AND npi NOT GLOB '*[^0-9]*'
-      ),
+      npi VARCHAR(10) NOT NULL
+        CHECK (npi ~ '^[0-9]{10}$'),
 
-    type_acte TEXT NOT NULL
+      type_acte VARCHAR(50) NOT NULL
+        CHECK (
+          type_acte IN (
+            'acte_naissance',
+            'casier_judiciaire',
+            'certificat_residence'
+          )
+        ),
+
+      nombre_copies INTEGER NOT NULL
+        CHECK (nombre_copies BETWEEN 1 AND 5),
+
+      statut VARCHAR(20) NOT NULL DEFAULT 'deposee'
+        CHECK (
+          statut IN (
+            'deposee',
+            'en_cours',
+            'validee',
+            'rejetee'
+          )
+        ),
+
+      motif_rejet TEXT,
+
+      date_creation TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+      date_modification TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
       CHECK (
-        type_acte IN (
-          'acte_naissance',
-          'casier_judiciaire',
-          'certificat_residence'
+        statut != 'rejetee'
+        OR (
+          motif_rejet IS NOT NULL
+          AND length(trim(motif_rejet)) > 0
         )
-      ),
-
-    nombre_copies INTEGER NOT NULL
-      CHECK (nombre_copies BETWEEN 1 AND 5),
-
-    statut TEXT NOT NULL DEFAULT 'deposee'
-      CHECK (
-        statut IN (
-          'deposee',
-          'en_cours',
-          'validee',
-          'rejetee'
-        )
-      ),
-
-    motif_rejet TEXT,
-
-    date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    date_modification TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CHECK (
-      statut != 'rejetee'
-      OR (
-        motif_rejet IS NOT NULL
-        AND length(trim(motif_rejet)) > 0
       )
-    )
-  );
-`);
+    );
+  `);
 
-// Index pour accélérer les recherches par NPI
-db.exec(`
-  CREATE INDEX IF NOT EXISTS idx_demandes_npi
-  ON demandes(npi);
-`);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_demandes_npi
+    ON demandes(npi);
+  `);
 
-// Index pour filtrer les demandes par statut
-db.exec(`
-  CREATE INDEX IF NOT EXISTS idx_demandes_statut
-  ON demandes(statut);
-`);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_demandes_statut
+    ON demandes(statut);
+  `);
 
-console.log('Base de données SQLite initialisée avec succès !');
+  console.log('Base de données PostgreSQL initialisée avec succès !');
+}
 
-export default db;
+export default pool;

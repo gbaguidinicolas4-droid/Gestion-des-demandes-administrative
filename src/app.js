@@ -4,10 +4,24 @@ import demandeRoutes from './routes/demande.routes.js';
 import errorMiddleware from './middlewares/error.middleware.js';
 import swaggerUi from 'swagger-ui-express';
 import swaggerSpec from './config/swagger.js';
+import { initDatabase } from './config/database.js';
 
 const app = express();
 
 app.use(express.json());
+
+// Initialisation de PostgreSQL une seule fois par instance
+const databaseReady = initDatabase();
+
+app.use(async (req, res, next) => {
+  try {
+    await databaseReady;
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 app.get('/', (req, res) => {

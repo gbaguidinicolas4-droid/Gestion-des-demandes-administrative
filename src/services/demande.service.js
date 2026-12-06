@@ -1,3 +1,4 @@
+
 import db from '../config/database.js';
 
 const TYPES_ACTES = [
@@ -15,9 +16,7 @@ const STATUTS = {
 
 class DemandeService {
 
-  // 1. Créer une demande
-  creerDemande({ npi, type_acte, nombre_copies }) {
-
+  async creerDemande({ npi, type_acte, nombre_copies }) {
     if (!/^\d{10}$/.test(npi)) {
       throw new Error('Le NPI doit contenir exactement 10 chiffres.');
     }
@@ -32,46 +31,44 @@ class DemandeService {
       throw new Error('Le nombre de copies doit être compris entre 1 et 5.');
     }
 
-    const resultat = db.prepare(`
+    const resultat = await db.query(`
       INSERT INTO demandes (npi, type_acte, nombre_copies)
-      VALUES (?, ?, ?)
-    `).run(npi, type_acte, nombre_copies);
+      VALUES ($1, $2, $3)
+      RETURNING id
+    `, [npi, type_acte, nombre_copies]);
 
-    return this.consulterDemande(resultat.lastInsertRowid);
+    return this.consulterDemande(resultat.rows[0].id);
   }
 
-  // 2. Consulter une demande par son identifiant
-  consulterDemande(id) {
+  async consulterDemande(id) {
+    const resultat = await db.query(
+      'SELECT * FROM demandes WHERE id = $1',
+      [id]
+    );
 
-    const demande = db.prepare(`
-      SELECT * FROM demandes WHERE id = ?
-    `).get(id);
-
-    if (!demande) {
+    if (resultat.rows.length === 0) {
       throw new Error('Demande introuvable.');
     }
 
-    return demande;
+    return resultat.rows[0];
   }
 
-  // 3. Consulter les demandes d'un usager
-  consulterDemandesUsager(npi) {
-
+  async consulterDemandesUsager(npi) {
     if (!/^\d{10}$/.test(npi)) {
       throw new Error('NPI invalide.');
     }
 
-    return db.prepare(`
+    const resultat = await db.query(`
       SELECT * FROM demandes
-      WHERE npi = ?
+      WHERE npi = $1
       ORDER BY date_creation DESC, id DESC
-    `).all(npi);
+    `, [npi]);
+
+    return resultat.rows;
   }
 
-  // 4. Modifier le statut d'une demande
-  modifierStatut(id, nouveauStatut, motif_rejet = null) {
-
-    const demande = this.consulterDemande(id);
+  async modifierStatut(id, nouveauStatut, motif_rejet = null) {
+    const demande = await this.consulterDemande(id);
 
     const statutsFinaux = [
       STATUTS.VALIDEE,
@@ -101,17 +98,17 @@ class DemandeService {
       throw new Error('Le motif de rejet est obligatoire.');
     }
 
-    db.prepare(`
+    await db.query(`
       UPDATE demandes
-      SET statut = ?,
-          motif_rejet = ?,
+      SET statut = $1,
+          motif_rejet = $2,
           date_modification = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(
+      WHERE id = $3
+    `, [
       nouveauStatut,
       nouveauStatut === STATUTS.REJETEE ? motif_rejet.trim() : null,
       id
-    );
+    ]);
 
     return this.consulterDemande(id);
   }
