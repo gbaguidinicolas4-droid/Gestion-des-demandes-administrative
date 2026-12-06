@@ -1,6 +1,7 @@
 node_modules/
 .env
+.env.save
 data/*.sqlite
 data/*.sqlite-shm
 data/*.sqlite-wal
-coverage/ 
+coverage/

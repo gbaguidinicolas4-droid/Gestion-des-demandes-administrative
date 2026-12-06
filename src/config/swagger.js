@@ -1,5 +1,15 @@
-
 import swaggerJsdoc from 'swagger-jsdoc';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const isVercel = process.env.VERCEL === '1';
+
+const serverUrl = isVercel
+  ? `https://${process.env.VERCEL_URL}`
+  : 'http://localhost:3000';
 
 const options = {
   definition: {
@@ -11,8 +21,8 @@ const options = {
     },
     servers: [
       {
-        url: 'http://localhost:3000',
-        description: 'Serveur local'
+        url: serverUrl,
+        description: isVercel ? 'Serveur en ligne' : 'Serveur local'
       }
     ],
     tags: [
@@ -22,7 +32,7 @@ const options = {
       }
     ]
   },
-  apis: ['./src/routes/*.js']
+  apis: [path.resolve(__dirname, '../routes/*.js')]
 };
 
 const swaggerSpec = swaggerJsdoc(options);
